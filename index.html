@@ -106,7 +106,7 @@ textarea.in{min-height:90px;font-size:13px;font-family:ui-monospace,Menlo,monosp
     <h3>Affichage</h3>
     <label class="tog">Inclure les Shorts<input type="checkbox" id="optShorts"></label>
     <label class="tog">Masquer les vidéos déjà vues<input type="checkbox" id="optSeen"></label>
-    <label class="tog">Vidéos par chaîne<select class="in" id="optN" style="width:auto"><option>10</option><option>20</option><option>30</option><option>50</option></select></label>
+    <label class="tog">Vidéos récentes par chaîne à l’actualisation<select class="in" id="optN" style="width:auto"><option>10</option><option>20</option><option>30</option><option>50</option></select></label>
 
     <h3>Sauvegarde</h3>
     <p class="hint" style="margin:0 0 8px">Copie ta liste pour la restaurer ailleurs (autre appareil, réinstallation).</p>
@@ -174,17 +174,41 @@ async function addChannel(){
   }catch(e){msg.textContent=e.message;msg.classList.add('err')}
 }
 
-async function fetchChannel(c){
+const mapItem=(i,ch)=>({id:i.snippet.resourceId.videoId,title:i.snippet.title,desc:(i.snippet.description||'').slice(0,600),
+  published:i.snippet.publishedAt,thumb:(i.snippet.thumbnails?.medium||i.snippet.thumbnails?.default||{}).url,ch});
+
+async function fetchChannel(c,pageToken,max){
   const base=c.id.slice(2);
   const lists=opt.shorts?['UU'+base]:['UULF'+base,'UU'+base];
-  for(const pl of lists){
+  const known=cache.pl?.[c.id];
+  for(const pl of (known&&pageToken?[known]:lists)){
     try{
-      const j=await api('playlistItems',{part:'snippet',playlistId:pl,maxResults:opt.n});
-      return (j.items||[]).map(i=>({id:i.snippet.resourceId.videoId,title:i.snippet.title,desc:(i.snippet.description||'').slice(0,1500),
-        published:i.snippet.publishedAt,thumb:(i.snippet.thumbnails?.medium||i.snippet.thumbnails?.default||{}).url,ch:c.id}));
+      const p={part:'snippet',playlistId:pl,maxResults:max||opt.n};
+      if(pageToken) p.pageToken=pageToken;
+      const j=await api('playlistItems',p);
+      return {ch:c.id,pl,next:j.nextPageToken||null,vids:(j.items||[]).map(i=>mapItem(i,c.id))};
     }catch(e){if(e.status!==404) throw e}
   }
-  return [];
+  return {ch:c.id,pl:null,next:null,vids:[]};
+}
+
+async function enrich(vids){
+  const info={};
+  for(let i=0;i<vids.length;i+=50){
+    const ids=vids.slice(i,i+50).map(v=>v.id).join(',');
+    const j=await api('videos',{part:'contentDetails,snippet',id:ids,maxResults:50});
+    for(const it of j.items||[]) info[it.id]={dur:it.contentDetails.duration,live:it.snippet.liveBroadcastContent};
+  }
+  vids=vids.filter(v=>info[v.id]).map(v=>({...v,dur:info[v.id].dur,live:info[v.id].live}));
+  if(!opt.shorts) vids=vids.filter(v=>v.live!=='none'||secs(v.dur)>62);
+  return vids;
+}
+
+function saveCache(vids){
+  const ids=new Set(channels.map(c=>c.id));
+  const uniq=new Map(); vids.filter(v=>ids.has(v.ch)).forEach(v=>uniq.set(v.id,v));
+  cache.videos=[...uniq.values()].sort((a,b)=>b.published.localeCompare(a.published));
+  ls.set('cache',cache);
 }
 
 async function refresh(force){
@@ -192,25 +216,37 @@ async function refresh(force){
   if(!force && Date.now()-cache.ts<20*60e3) return render();
   busy=true; $('#bRef').classList.add('spin'); setStatus('Actualisation…');
   try{
-    const res=await Promise.allSettled(channels.map(fetchChannel));
+    const res=await Promise.allSettled(channels.map(c=>fetchChannel(c)));
     const fails=res.filter(r=>r.status==='rejected');
     if(fails.length===res.length) throw fails[0].reason;
-    let vids=res.flatMap(r=>r.status==='fulfilled'?r.value:[]);
-    const info={};
-    for(let i=0;i<vids.length;i+=50){
-      const ids=vids.slice(i,i+50).map(v=>v.id).join(',');
-      const j=await api('videos',{part:'contentDetails,snippet',id:ids,maxResults:50});
-      for(const it of j.items||[]) info[it.id]={dur:it.contentDetails.duration,live:it.snippet.liveBroadcastContent};
+    cache.next=cache.next||{}; cache.pl=cache.pl||{};
+    const ok=res.filter(r=>r.status==='fulfilled').map(r=>r.value);
+    for(const r of ok){
+      // garde le jeton le plus profond si des vidéos plus anciennes ont déjà été chargées
+      if(!(r.ch in cache.next)||cache.pl[r.ch]!==r.pl) cache.next[r.ch]=r.next;
+      cache.pl[r.ch]=r.pl;
     }
-    vids=vids.filter(v=>info[v.id]).map(v=>({...v,dur:info[v.id].dur,live:info[v.id].live}));
-    if(!opt.shorts) vids=vids.filter(v=>v.live!=='none'||secs(v.dur)>62);
-    const uniq=new Map(); vids.forEach(v=>uniq.set(v.id,v));
-    vids=[...uniq.values()].sort((a,b)=>b.published.localeCompare(a.published));
-    cache={ts:Date.now(),videos:vids}; ls.set('cache',cache);
+    const fresh=await enrich(ok.flatMap(r=>r.vids));
+    cache.ts=Date.now();
+    saveCache([...(cache.videos||[]),...fresh]);
     render(fails.length?fails.length+' chaîne(s) en erreur : '+fails[0].reason.message:'');
   }catch(e){
     render(e.reason==='quotaExceeded'?'Quota API du jour épuisé, réessaie demain.':'Erreur : '+e.message);
   }finally{busy=false;$('#bRef').classList.remove('spin')}
+}
+
+async function loadMore(chId){
+  const c=channels.find(x=>x.id===chId); const tok=cache.next?.[chId];
+  if(busy||!c||!tok) return;
+  busy=true; const b=$('#more'); if(b){b.disabled=true;b.textContent='Chargement…'}
+  try{
+    const r=await fetchChannel(c,tok,50);
+    cache.next[chId]=r.next;
+    const more=await enrich(r.vids);
+    saveCache([...cache.videos,...more]);
+    render();
+  }catch(e){render('Erreur : '+e.message)}
+  finally{busy=false}
 }
 
 function secs(d){const m=/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||'')||[];return (+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0)}
@@ -252,6 +288,10 @@ function render(err){
     <div class="th"><img loading="lazy" src="${esc(v.thumb)}" alt="">${fmtDur(v)}</div>
     <div class="meta"><img class="av" loading="lazy" src="${esc(c.thumb)}" alt=""><div><div class="vt">${esc(v.title)}</div><div class="vs">${esc(c.title)} · ${ago(v.published)}</div></div></div></button>`}).join('')
     :`<div class="empty"><b>Rien ici</b>${cache.ts?'Aucune vidéo ne correspond.':'Appuie sur ↻ pour charger tes vidéos.'}</div>`;
+  if(chMap[filter]){
+    const end=cache.ts&&!cache.next?.[filter];
+    feed.insertAdjacentHTML('beforeend',`<div class="empty" style="padding:24px">${end?'Tu as tout l’historique de cette chaîne.':`<button class="btn sec" id="more" data-more="${esc(filter)}">Charger plus</button>`}</div>`);
+  }
   const when=cache.ts?'Mis à jour '+ago(new Date(cache.ts).toISOString()):'';
   setStatus(err||(list.length+' vidéo'+(list.length>1?'s':'')+(when?' · '+when:'')));
 }
@@ -281,8 +321,9 @@ function play(id){
 function updSeenBtn(){$('#bSeen').textContent=current&&seen[current.id]?'Marquer non vue':'Marquer vue'}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-v],[data-f],[data-del],[data-open]'); if(!t) return;
-  if(t.dataset.v) play(t.dataset.v);
+  const t=e.target.closest('[data-v],[data-f],[data-del],[data-open],[data-more]'); if(!t) return;
+  if(t.dataset.more) loadMore(t.dataset.more);
+  else if(t.dataset.v) play(t.dataset.v);
   else if(t.dataset.f){filter=t.dataset.f;renderChips();render();window.scrollTo(0,0)}
   else if(t.dataset.del){channels=channels.filter(c=>c.id!==t.dataset.del);ls.set('channels',channels);renderSettings();renderChips()}
   else if(t.dataset.open){renderSettings();open(t.dataset.open)}
@@ -295,7 +336,7 @@ $('#bSeen').onclick=()=>{if(!current)return;if(seen[current.id])delete seen[curr
 $('#key').onchange=e=>{key=e.target.value.trim();ls.set('key',key)};
 $('#bAdd').onclick=addChannel;
 $('#add').onkeydown=e=>{if(e.key==='Enter')addChannel()};
-$('#optShorts').onchange=e=>{opt.shorts=e.target.checked;ls.set('opt',opt);cache.ts=0};
+$('#optShorts').onchange=e=>{opt.shorts=e.target.checked;ls.set('opt',opt);cache={ts:0,videos:[],next:{},pl:{}};ls.set('cache',cache)};
 $('#optSeen').onchange=e=>{opt.hideSeen=e.target.checked;ls.set('opt',opt)};
 $('#optN').onchange=e=>{opt.n=+e.target.value;ls.set('opt',opt);cache.ts=0};
 $('#q').oninput=()=>render();
