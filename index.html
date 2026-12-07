@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MaTube">
+<meta name="theme-color" content="#111113">
+<link rel="apple-touch-icon" href="icon.png">
+<title>MaTube</title>
+<style>
+:root{--bg:#111113;--card:#1c1c1f;--line:#2a2a2e;--ink:#f2f2f3;--dim:#9a9aa2;--acc:#e63946;--ok:#2a9d8f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 16px) env(safe-area-inset-left);overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.hide{display:none!important}
+header{position:sticky;top:0;z-index:5;background:rgba(17,17,19,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:10px 14px 8px}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{font-size:22px;margin:0;flex:1;letter-spacing:-.02em}
+.top h1 b{color:var(--acc)}
+.ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--card)}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.search{margin-top:8px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 13px;border-radius:999px;background:var(--card);font-size:14px;white-space:nowrap;border:1px solid var(--line)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.status{color:var(--dim);font-size:13px;padding:8px 14px 0}
+main{max-width:1100px;margin:0 auto;padding:10px 12px;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.v{display:block;text-align:left;width:100%}
+.th{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:var(--card)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px}
+.dur.live{background:var(--acc)}
+.seen .th img{opacity:.45}
+.seen .th::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--acc)}
+.meta{display:flex;gap:10px;padding:10px 2px 0}
+.av{width:36px;height:36px;border-radius:50%;flex:none;background:var(--card);object-fit:cover}
+.vt{font-weight:600;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vs{color:var(--dim);font-size:13px;margin-top:3px}
+.empty{grid-column:1/-1;text-align:center;color:var(--dim);padding:60px 20px}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.sh{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.sh h2{flex:1;margin:0;font-size:19px}
+.pad{padding:16px;max-width:680px;margin:0 auto}
+.pad h3{font-size:14px;color:var(--dim);font-weight:600;margin:22px 0 8px}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.in{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.hint{color:var(--dim);font-size:13px;margin:6px 0 0}
+.hint a{color:var(--ink)}
+.ch{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ch div{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.del{color:var(--acc);font-size:14px;padding:10px}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tog input{width:22px;height:22px;accent-color:var(--acc)}
+.msg{font-size:14px;margin-top:8px;min-height:20px}
+.msg.err{color:#ff7b86}.msg.ok{color:#5fd3c4}
+.player{position:sticky;top:61px;z-index:1;background:#000;aspect-ratio:16/9;max-height:56vh;width:100%}
+.player iframe{width:100%;height:100%;border:0;display:block}
+.pi{padding:14px 16px;max-width:900px;margin:0 auto}
+.pi h2{font-size:18px;line-height:1.3;margin:0 0 6px}
+.desc{white-space:pre-wrap;color:#c9c9cf;font-size:14px;margin-top:14px;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+textarea.in{min-height:90px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top">
+    <h1>Ma<b>Tube</b></h1>
+    <button class="ib" id="bRef" aria-label="Actualiser"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button>
+    <button class="ib" id="bSet" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <input class="search" id="q" type="search" placeholder="Rechercher dans mes vidéos" autocomplete="off">
+  <div class="chips" id="chips"></div>
+</header>
+<div class="status" id="status"></div>
+<main id="feed"></main>
+
+<section class="sheet hide" id="settings">
+  <div class="sh"><h2>Réglages</h2><button class="btn sec" id="bClose">OK</button></div>
+  <div class="pad">
+    <h3>Clé API YouTube</h3>
+    <input class="in" id="key" type="password" placeholder="AIza…" autocomplete="off">
+    <p class="hint">Gratuite : console.cloud.google.com → nouveau projet → activer « YouTube Data API v3 » → Identifiants → Créer une clé API. Restreins-la à l'adresse de ce site.</p>
+
+    <h3>Ajouter une chaîne</h3>
+    <div class="row"><input class="in" id="add" placeholder="@handle, lien de chaîne ou ID UC…" autocomplete="off" autocapitalize="off"><button class="btn" id="bAdd">Ajouter</button></div>
+    <div class="msg" id="addMsg"></div>
+
+    <h3>Mes chaînes (<span id="nCh">0</span>)</h3>
+    <div id="chList"></div>
+
+    <h3>Affichage</h3>
+    <label class="tog">Inclure les Shorts<input type="checkbox" id="optShorts"></label>
+    <label class="tog">Masquer les vidéos déjà vues<input type="checkbox" id="optSeen"></label>
+    <label class="tog">Vidéos par chaîne<select class="in" id="optN" style="width:auto"><option>10</option><option>20</option><option>30</option><option>50</option></select></label>
+
+    <h3>Sauvegarde</h3>
+    <p class="hint" style="margin:0 0 8px">Copie ta liste pour la restaurer ailleurs (autre appareil, réinstallation).</p>
+    <textarea class="in" id="bak" spellcheck="false"></textarea>
+    <div class="acts"><button class="btn sec" id="bCopy">Copier</button><button class="btn sec" id="bImp">Importer le texte collé</button><button class="btn sec" id="bClrSeen">Réinitialiser les « vus »</button></div>
+    <div class="msg" id="bakMsg"></div>
+  </div>
+</section>
+
+<section class="sheet hide" id="watch">
+  <div class="sh"><button class="btn sec" id="bBack">‹ Retour</button><h2></h2></div>
+  <div class="player" id="player"></div>
+  <div class="pi">
+    <h2 id="wTitle"></h2>
+    <div class="vs" id="wMeta"></div>
+    <div class="acts"><button class="btn sec" id="bSeen"></button><a class="btn sec" id="wYt" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div>
+    <div class="desc" id="wDesc"></div>
+  </div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const API='https://www.googleapis.com/youtube/v3/';
+const ls={get(k,d){try{const v=localStorage.getItem('mt.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mt.'+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let key=ls.get('key',''), channels=ls.get('channels',[]), cache=ls.get('cache',{ts:0,videos:[]}), seen=ls.get('seen',{});
+let opt=Object.assign({shorts:false,hideSeen:false,n:20},ls.get('opt',{}));
+let filter='all', busy=false, current=null;
+
+async function api(path,params){
+  const u=new URL(API+path);
+  for(const [k,v] of Object.entries({...params,key})) u.searchParams.set(k,v);
+  const r=await fetch(u);
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error?.message||('HTTP '+r.status));e.status=r.status;e.reason=j.error?.errors?.[0]?.reason;throw e}
+  return j;
+}
+
+function parseInput(s){
+  s=s.trim();
+  let m=s.match(/(UC[\w-]{22})/); if(m) return {id:m[1]};
+  m=s.match(/@([\w.\-·]+)/); if(m) return {forHandle:'@'+m[1]};
+  if(/^[\w.\-]+$/.test(s)) return {forHandle:'@'+s};
+  return null;
+}
+
+async function addChannel(){
+  const msg=$('#addMsg'); msg.className='msg';
+  if(!key){msg.textContent='Renseigne d’abord ta clé API.';msg.classList.add('err');return}
+  const p=parseInput($('#add').value);
+  if(!p){msg.textContent='Format non reconnu. Exemple : @HugoDecrypte ou le lien de la chaîne.';msg.classList.add('err');return}
+  msg.textContent='Recherche…';
+  try{
+    const j=await api('channels',{part:'snippet',...p});
+    const c=j.items?.[0];
+    if(!c) throw new Error('Chaîne introuvable.');
+    if(channels.some(x=>x.id===c.id)){msg.textContent='Déjà dans ta liste.';return}
+    channels.push({id:c.id,title:c.snippet.title,thumb:c.snippet.thumbnails?.default?.url||'',handle:c.snippet.customUrl||''});
+    channels.sort((a,b)=>a.title.localeCompare(b.title,'fr'));
+    ls.set('channels',channels);
+    $('#add').value=''; msg.textContent='✓ '+c.snippet.title+' ajoutée.'; msg.classList.add('ok');
+    renderSettings(); renderChips(); cache.ts=0;
+  }catch(e){msg.textContent=e.message;msg.classList.add('err')}
+}
+
+async function fetchChannel(c){
+  const base=c.id.slice(2);
+  const lists=opt.shorts?['UU'+base]:['UULF'+base,'UU'+base];
+  for(const pl of lists){
+    try{
+      const j=await api('playlistItems',{part:'snippet',playlistId:pl,maxResults:opt.n});
+      return (j.items||[]).map(i=>({id:i.snippet.resourceId.videoId,title:i.snippet.title,desc:(i.snippet.description||'').slice(0,1500),
+        published:i.snippet.publishedAt,thumb:(i.snippet.thumbnails?.medium||i.snippet.thumbnails?.default||{}).url,ch:c.id}));
+    }catch(e){if(e.status!==404) throw e}
+  }
+  return [];
+}
+
+async function refresh(force){
+  if(busy||!key||!channels.length) return render();
+  if(!force && Date.now()-cache.ts<20*60e3) return render();
+  busy=true; $('#bRef').classList.add('spin'); setStatus('Actualisation…');
+  try{
+    const res=await Promise.allSettled(channels.map(fetchChannel));
+    const fails=res.filter(r=>r.status==='rejected');
+    if(fails.length===res.length) throw fails[0].reason;
+    let vids=res.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+    const info={};
+    for(let i=0;i<vids.length;i+=50){
+      const ids=vids.slice(i,i+50).map(v=>v.id).join(',');
+      const j=await api('videos',{part:'contentDetails,snippet',id:ids,maxResults:50});
+      for(const it of j.items||[]) info[it.id]={dur:it.contentDetails.duration,live:it.snippet.liveBroadcastContent};
+    }
+    vids=vids.filter(v=>info[v.id]).map(v=>({...v,dur:info[v.id].dur,live:info[v.id].live}));
+    if(!opt.shorts) vids=vids.filter(v=>v.live!=='none'||secs(v.dur)>62);
+    const uniq=new Map(); vids.forEach(v=>uniq.set(v.id,v));
+    vids=[...uniq.values()].sort((a,b)=>b.published.localeCompare(a.published));
+    cache={ts:Date.now(),videos:vids}; ls.set('cache',cache);
+    render(fails.length?fails.length+' chaîne(s) en erreur : '+fails[0].reason.message:'');
+  }catch(e){
+    render(e.reason==='quotaExceeded'?'Quota API du jour épuisé, réessaie demain.':'Erreur : '+e.message);
+  }finally{busy=false;$('#bRef').classList.remove('spin')}
+}
+
+function secs(d){const m=/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||'')||[];return (+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0)}
+function fmtDur(v){
+  if(v.live==='live') return '<span class="dur live">EN DIRECT</span>';
+  if(v.live==='upcoming') return '<span class="dur">À VENIR</span>';
+  const s=secs(v.dur); if(!s) return '';
+  const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return '<span class="dur">'+(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')+'</span>';
+}
+function ago(iso){
+  const d=(Date.now()-new Date(iso))/1000;
+  const u=[[31536e3,'an','ans'],[2592e3,'mois','mois'],[604800,'semaine','semaines'],[86400,'jour','jours'],[3600,'heure','heures'],[60,'minute','minutes']];
+  for(const [s,a,b] of u){const n=Math.floor(d/s);if(n>=1) return 'il y a '+n+' '+(n>1?b:a)}
+  return 'à l’instant';
+}
+function setStatus(t){$('#status').textContent=t||''}
+
+function renderChips(){
+  const all=[{id:'all',title:'Tout'},{id:'new',title:'Non vues'},...channels];
+  if(!all.some(c=>c.id===filter)) filter='all';
+  $('#chips').innerHTML=all.map(c=>`<button class="chip${c.id===filter?' on':''}" data-f="${esc(c.id)}">${esc(c.title)}</button>`).join('');
+}
+
+function render(err){
+  const feed=$('#feed');
+  if(!key||!channels.length){
+    feed.innerHTML=`<div class="empty"><b>${!key?'Bienvenue':'Aucune chaîne'}</b>${!key?'Ajoute ta clé API YouTube puis tes chaînes.':'Ajoute les chaînes que tu veux suivre.'}<br><br><button class="btn" data-open="settings">Ouvrir les réglages</button></div>`;
+    setStatus(''); return;
+  }
+  const chMap=Object.fromEntries(channels.map(c=>[c.id,c]));
+  const q=$('#q').value.trim().toLowerCase();
+  let list=cache.videos.filter(v=>chMap[v.ch]);
+  if(filter==='new') list=list.filter(v=>!seen[v.id]);
+  else if(filter!=='all') list=list.filter(v=>v.ch===filter);
+  if(opt.hideSeen&&filter!=='new') list=list.filter(v=>!seen[v.id]);
+  if(q) list=list.filter(v=>v.title.toLowerCase().includes(q)||chMap[v.ch].title.toLowerCase().includes(q));
+  feed.innerHTML=list.length?list.map(v=>{const c=chMap[v.ch];return `<button class="v${seen[v.id]?' seen':''}" data-v="${esc(v.id)}">
+    <div class="th"><img loading="lazy" src="${esc(v.thumb)}" alt="">${fmtDur(v)}</div>
+    <div class="meta"><img class="av" loading="lazy" src="${esc(c.thumb)}" alt=""><div><div class="vt">${esc(v.title)}</div><div class="vs">${esc(c.title)} · ${ago(v.published)}</div></div></div></button>`}).join('')
+    :`<div class="empty"><b>Rien ici</b>${cache.ts?'Aucune vidéo ne correspond.':'Appuie sur ↻ pour charger tes vidéos.'}</div>`;
+  const when=cache.ts?'Mis à jour '+ago(new Date(cache.ts).toISOString()):'';
+  setStatus(err||(list.length+' vidéo'+(list.length>1?'s':'')+(when?' · '+when:'')));
+}
+
+function renderSettings(){
+  $('#key').value=key; $('#nCh').textContent=channels.length;
+  $('#chList').innerHTML=channels.length?channels.map(c=>`<div class="ch"><img class="av" src="${esc(c.thumb)}" alt=""><div>${esc(c.title)}<div class="vs">${esc(c.handle)}</div></div><button class="del" data-del="${esc(c.id)}">Retirer</button></div>`).join(''):'<p class="hint">Aucune chaîne pour l’instant.</p>';
+  $('#optShorts').checked=opt.shorts; $('#optSeen').checked=opt.hideSeen; $('#optN').value=String(opt.n);
+  $('#bak').value=JSON.stringify(channels.map(c=>({id:c.id,title:c.title,thumb:c.thumb,handle:c.handle})));
+}
+
+function open(id){$('#'+id).classList.remove('hide');document.body.style.overflow='hidden'}
+function close(id){$('#'+id).classList.add('hide');document.body.style.overflow=''}
+
+function play(id){
+  const v=cache.videos.find(x=>x.id===id); if(!v) return;
+  current=v; const c=channels.find(x=>x.id===v.ch)||{};
+  const origin=encodeURIComponent(location.origin);
+  $('#player').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&origin=${origin}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  $('#wTitle').textContent=v.title;
+  $('#wMeta').textContent=(c.title||'')+' · '+ago(v.published);
+  $('#wDesc').textContent=v.desc||'';
+  $('#wYt').href='https://www.youtube.com/watch?v='+encodeURIComponent(id);
+  seen[id]=1; ls.set('seen',seen); updSeenBtn();
+  open('watch'); $('#watch').scrollTop=0;
+}
+function updSeenBtn(){$('#bSeen').textContent=current&&seen[current.id]?'Marquer non vue':'Marquer vue'}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-v],[data-f],[data-del],[data-open]'); if(!t) return;
+  if(t.dataset.v) play(t.dataset.v);
+  else if(t.dataset.f){filter=t.dataset.f;renderChips();render();window.scrollTo(0,0)}
+  else if(t.dataset.del){channels=channels.filter(c=>c.id!==t.dataset.del);ls.set('channels',channels);renderSettings();renderChips()}
+  else if(t.dataset.open){renderSettings();open(t.dataset.open)}
+});
+$('#bSet').onclick=()=>{renderSettings();open('settings')};
+$('#bClose').onclick=()=>{close('settings');renderChips();refresh(!cache.ts)};
+$('#bRef').onclick=()=>refresh(true);
+$('#bBack').onclick=()=>{$('#player').innerHTML='';close('watch');render()};
+$('#bSeen').onclick=()=>{if(!current)return;if(seen[current.id])delete seen[current.id];else seen[current.id]=1;ls.set('seen',seen);updSeenBtn()};
+$('#key').onchange=e=>{key=e.target.value.trim();ls.set('key',key)};
+$('#bAdd').onclick=addChannel;
+$('#add').onkeydown=e=>{if(e.key==='Enter')addChannel()};
+$('#optShorts').onchange=e=>{opt.shorts=e.target.checked;ls.set('opt',opt);cache.ts=0};
+$('#optSeen').onchange=e=>{opt.hideSeen=e.target.checked;ls.set('opt',opt)};
+$('#optN').onchange=e=>{opt.n=+e.target.value;ls.set('opt',opt);cache.ts=0};
+$('#q').oninput=()=>render();
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#bak').value);$('#bakMsg').textContent='Copié.'}catch(e){$('#bak').select();$('#bakMsg').textContent='Sélectionné : copie manuellement.'}};
+$('#bImp').onclick=()=>{const m=$('#bakMsg');try{const arr=JSON.parse($('#bak').value);if(!Array.isArray(arr))throw 0;
+  const ok=arr.filter(c=>c&&/^UC[\w-]{22}$/.test(c.id)).map(c=>({id:c.id,title:String(c.title||c.id),thumb:String(c.thumb||''),handle:String(c.handle||'')}));
+  const ids=new Set(channels.map(c=>c.id));ok.forEach(c=>{if(!ids.has(c.id))channels.push(c)});
+  channels.sort((a,b)=>a.title.localeCompare(b.title,'fr'));ls.set('channels',channels);cache.ts=0;renderSettings();m.textContent=ok.length+' chaîne(s) importée(s).'}catch(e){m.textContent='Texte invalide.'}};
+$('#bClrSeen').onclick=()=>{seen={};ls.set('seen',seen);$('#bakMsg').textContent='Historique « vus » effacé.'};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false)});
+
+renderChips(); render(); refresh(false);
+if(!key) {renderSettings();open('settings')}
+}
+</script>
+</body>
+</html>
