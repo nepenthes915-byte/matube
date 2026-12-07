@@ -78,7 +78,16 @@ main{max-width:1100px;margin:0 auto;padding:10px 12px;display:grid;gap:18px;grid
 .tog input{width:22px;height:22px;accent-color:var(--acc)}
 .msg{font-size:14px;margin-top:8px;min-height:20px}
 .msg.err{color:#ff7b86}.msg.ok{color:#5fd3c4}
-.player{position:sticky;top:61px;z-index:1;background:#000;aspect-ratio:16/9;max-height:56vh;width:100%}
+.player{flex:none;position:relative;background:#000;aspect-ratio:16/9;width:100%;max-height:60vh}
+#watch{display:flex;flex-direction:column;overflow:hidden;height:100vh;height:100dvh;padding:0}
+.wtop{flex:none;background:#000;padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));height:calc(env(safe-area-inset-top) + 40px);display:flex;align-items:center}
+.wback{width:44px;height:40px;display:grid;place-items:center;color:#fff}
+.wback svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.wbody{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(env(safe-area-inset-bottom) + 20px)}
+.next{max-width:1100px;margin:0 auto}
+.next h3{padding:0 16px}
+.ngrid{gap:22px!important}
+@media(max-width:640px){.ngrid .th{border-radius:0}.ngrid .meta{padding:10px 12px 0}}
 .player iframe{width:100%;height:100%;border:0;display:block}
 .pi{padding:14px 16px;max-width:900px;margin:0 auto}
 .pi h2{font-size:18px;line-height:1.3;margin:0 0 6px}
@@ -130,14 +139,16 @@ textarea.in{min-height:90px;font-size:13px;font-family:ui-monospace,Menlo,monosp
 </section>
 
 <section class="sheet hide" id="watch">
-  <div class="sh"><button class="btn sec" id="bBack">‹ Retour</button><h2></h2></div>
+  <div class="wtop"><button class="wback" id="bBack" aria-label="Fermer la vidéo"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
   <div class="player" id="player"></div>
-  <div class="pi">
-    <h2 id="wTitle"></h2>
-    <div class="vs" id="wMeta"></div>
-    <div class="rates" id="rates"></div>
-    <div class="acts"><button class="btn sec" id="bLater"></button><button class="btn sec" id="bSeen"></button><a class="btn sec" id="wYt" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div>
-    <div class="desc clamp" id="wDesc"></div><button class="more-d" id="bDesc">Afficher plus</button>
+  <div class="wbody" id="wbody">
+    <div class="pi">
+      <h2 id="wTitle"></h2>
+      <div class="vs" id="wMeta"></div>
+      <div class="rates" id="rates"></div>
+      <div class="acts"><button class="btn sec" id="bLater"></button><button class="btn sec" id="bSeen"></button><a class="btn sec" id="wYt" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div>
+      <div class="desc clamp" id="wDesc"></div><button class="more-d" id="bDesc">Afficher plus</button>
+    </div>
     <div class="next" id="next"></div>
   </div>
 </section>
@@ -414,7 +425,7 @@ async function play(id){
   $('#wYt').href='https://www.youtube.com/watch?v='+encodeURIComponent(id)+(start?'&t='+start:'');
   $('#wDesc').classList.add('clamp'); $('#bDesc').textContent='Afficher plus'; $('#bDesc').classList.toggle('hide',!(v.desc||'').trim());
   seen[id]=1; ls.set('seen',seen); updSeenBtn(); updLaterBtn(); renderRates(); renderNext(v);
-  open('watch'); $('#watch').scrollTop=0;
+  open('watch'); $('#wbody').scrollTop=0;
   $('#player').innerHTML='<div id="ytp"></div>';
   try{
     await loadYT();
