@@ -33,13 +33,20 @@ header{position:sticky;top:0;z-index:5;background:rgba(17,17,19,.92);backdrop-fi
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .status{color:var(--dim);font-size:13px;padding:8px 14px 0}
 main{max-width:1100px;margin:0 auto;padding:10px 12px;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.v{display:block;text-align:left;width:100%}
+.v{display:block;text-align:left;width:100%;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 290px}
 .th{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:var(--card)}
 .th img{width:100%;height:100%;object-fit:cover;display:block}
-.dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px}
+.dur{position:absolute;right:8px;bottom:10px;background:rgba(0,0,0,.8);font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px}
 .dur.live{background:var(--acc)}
-.seen .th img{opacity:.45}
-.seen .th::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--acc)}
+.seen .th img{opacity:.5}
+.prog{position:absolute;left:0;bottom:0;height:4px;background:var(--acc)}
+.lt{position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:10px;background:rgba(0,0,0,.7);display:grid;place-items:center;color:#fff}
+.lt svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lt.on{background:var(--acc)}
+.rates{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.rate{min-width:52px;min-height:40px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600}
+.rate.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sent{grid-column:1/-1;height:1px}
 .meta{display:flex;gap:10px;padding:10px 2px 0}
 .av{width:36px;height:36px;border-radius:50%;flex:none;background:var(--card);object-fit:cover}
 .vt{font-weight:600;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -122,7 +129,8 @@ textarea.in{min-height:90px;font-size:13px;font-family:ui-monospace,Menlo,monosp
   <div class="pi">
     <h2 id="wTitle"></h2>
     <div class="vs" id="wMeta"></div>
-    <div class="acts"><button class="btn sec" id="bSeen"></button><a class="btn sec" id="wYt" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div>
+    <div class="rates" id="rates"></div>
+    <div class="acts"><button class="btn sec" id="bLater"></button><button class="btn sec" id="bSeen"></button><a class="btn sec" id="wYt" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div>
     <div class="desc" id="wDesc"></div>
   </div>
 </section>
@@ -135,8 +143,14 @@ const ls={get(k,d){try{const v=localStorage.getItem('mt.'+k);return v==null?d:JS
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let key=ls.get('key',''), channels=ls.get('channels',[]), cache=ls.get('cache',{ts:0,videos:[]}), seen=ls.get('seen',{});
-let opt=Object.assign({shorts:false,hideSeen:false,n:20},ls.get('opt',{}));
+let opt=Object.assign({shorts:false,hideSeen:false,n:20,rate:1},ls.get('opt',{}));
+let prog=ls.get('prog',{}), later=ls.get('later',[]);
 let filter='all', busy=false, current=null;
+let list=[], shown=0, sentObs=null;
+let yt=null, ytTimer=null, ytReady=null;
+const PAGE=40, RATES=[1,1.25,1.5,1.75,2];
+const CLOCK='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
 
 async function api(path,params){
   const u=new URL(API+path);
@@ -266,34 +280,75 @@ function ago(iso){
 function setStatus(t){$('#status').textContent=t||''}
 
 function renderChips(){
-  const all=[{id:'all',title:'Tout'},{id:'new',title:'Non vues'},...channels];
+  const all=[{id:'all',title:'Tout'},{id:'new',title:'Non vues'},{id:'later',title:'Plus tard'+(later.length?' ('+later.length+')':'')},...channels];
   if(!all.some(c=>c.id===filter)) filter='all';
   $('#chips').innerHTML=all.map(c=>`<button class="chip${c.id===filter?' on':''}" data-f="${esc(c.id)}">${esc(c.title)}</button>`).join('');
 }
 
+const isLater=id=>later.some(x=>x.id===id);
+function findVideo(id){return cache.videos.find(x=>x.id===id)||later.find(x=>x.id===id)}
+function chInfo(v){return channels.find(c=>c.id===v.ch)||{title:v.chTitle||'',thumb:v.chThumb||''}}
+
+function card(v){
+  const c=chInfo(v), p=prog[v.id];
+  const pct=p&&p.d?Math.min(100,Math.round(p.t/p.d*100)):(seen[v.id]?0:0);
+  const l=isLater(v.id);
+  return `<div class="v${seen[v.id]?' seen':''}" data-v="${esc(v.id)}" role="button" tabindex="0">
+    <div class="th"><img loading="lazy" src="${esc(v.thumb)}" alt="">${fmtDur(v)}
+      <button class="lt${l?' on':''}" data-later="${esc(v.id)}" aria-label="${l?'Retirer de Plus tard':'Ajouter à Plus tard'}">${l?CHECK:CLOCK}</button>
+      ${pct>1?`<span class="prog" style="width:${pct}%"></span>`:''}</div>
+    <div class="meta"><img class="av" loading="lazy" src="${esc(c.thumb)}" alt=""><div><div class="vt">${esc(v.title)}</div><div class="vs">${esc(c.title)} · ${ago(v.published)}</div></div></div></div>`;
+}
+
 function render(err){
   const feed=$('#feed');
+  if(sentObs){sentObs.disconnect();sentObs=null}
   if(!key||!channels.length){
     feed.innerHTML=`<div class="empty"><b>${!key?'Bienvenue':'Aucune chaîne'}</b>${!key?'Ajoute ta clé API YouTube puis tes chaînes.':'Ajoute les chaînes que tu veux suivre.'}<br><br><button class="btn" data-open="settings">Ouvrir les réglages</button></div>`;
     setStatus(''); return;
   }
   const chMap=Object.fromEntries(channels.map(c=>[c.id,c]));
   const q=$('#q').value.trim().toLowerCase();
-  let list=cache.videos.filter(v=>chMap[v.ch]);
-  if(filter==='new') list=list.filter(v=>!seen[v.id]);
-  else if(filter!=='all') list=list.filter(v=>v.ch===filter);
-  if(opt.hideSeen&&filter!=='new') list=list.filter(v=>!seen[v.id]);
-  if(q) list=list.filter(v=>v.title.toLowerCase().includes(q)||chMap[v.ch].title.toLowerCase().includes(q));
-  feed.innerHTML=list.length?list.map(v=>{const c=chMap[v.ch];return `<button class="v${seen[v.id]?' seen':''}" data-v="${esc(v.id)}">
-    <div class="th"><img loading="lazy" src="${esc(v.thumb)}" alt="">${fmtDur(v)}</div>
-    <div class="meta"><img class="av" loading="lazy" src="${esc(c.thumb)}" alt=""><div><div class="vt">${esc(v.title)}</div><div class="vs">${esc(c.title)} · ${ago(v.published)}</div></div></div></button>`}).join('')
-    :`<div class="empty"><b>Rien ici</b>${cache.ts?'Aucune vidéo ne correspond.':'Appuie sur ↻ pour charger tes vidéos.'}</div>`;
-  if(chMap[filter]){
-    const end=cache.ts&&!cache.next?.[filter];
-    feed.insertAdjacentHTML('beforeend',`<div class="empty" style="padding:24px">${end?'Tu as tout l’historique de cette chaîne.':`<button class="btn sec" id="more" data-more="${esc(filter)}">Charger plus</button>`}</div>`);
+  if(filter==='later') list=[...later].sort((a,b)=>b.addedAt-a.addedAt);
+  else{
+    list=cache.videos.filter(v=>chMap[v.ch]);
+    if(filter==='new') list=list.filter(v=>!seen[v.id]);
+    else if(filter!=='all') list=list.filter(v=>v.ch===filter);
+    if(opt.hideSeen&&filter!=='new') list=list.filter(v=>!seen[v.id]);
   }
+  if(q) list=list.filter(v=>v.title.toLowerCase().includes(q)||chInfo(v).title.toLowerCase().includes(q));
+  shown=0; feed.innerHTML='';
+  if(!list.length){
+    feed.innerHTML=`<div class="empty"><b>Rien ici</b>${filter==='later'?'Touche l’horloge sur une miniature pour garder une vidéo ici.':cache.ts?'Aucune vidéo ne correspond.':'Appuie sur ↻ pour charger tes vidéos.'}</div>`;
+    footer(chMap);
+  } else appendPage(chMap);
   const when=cache.ts?'Mis à jour '+ago(new Date(cache.ts).toISOString()):'';
-  setStatus(err||(list.length+' vidéo'+(list.length>1?'s':'')+(when?' · '+when:'')));
+  setStatus(err||(list.length+' vidéo'+(list.length>1?'s':'')+(when&&filter!=='later'?' · '+when:'')));
+}
+
+function appendPage(chMap){
+  const feed=$('#feed');
+  const old=feed.querySelector('.sent'); if(old) old.remove();
+  feed.insertAdjacentHTML('beforeend',list.slice(shown,shown+PAGE).map(card).join(''));
+  shown=Math.min(list.length,shown+PAGE);
+  if(shown<list.length){
+    feed.insertAdjacentHTML('beforeend','<div class="sent"></div>');
+    if(sentObs) sentObs.disconnect();
+    sentObs=new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting)) appendPage(chMap)},{rootMargin:'1200px'});
+    sentObs.observe(feed.querySelector('.sent'));
+  } else footer(chMap);
+}
+
+function footer(chMap){
+  if(!chMap[filter]) return;
+  const end=cache.ts&&!cache.next?.[filter];
+  $('#feed').insertAdjacentHTML('beforeend',`<div class="empty" style="padding:24px">${end?'Tu as tout l’historique de cette chaîne.':`<button class="btn sec" id="more" data-more="${esc(filter)}">Charger plus</button>`}</div>`);
+}
+
+function toggleLater(id){
+  if(isLater(id)) later=later.filter(x=>x.id!==id);
+  else{const v=findVideo(id); if(!v) return; const c=chInfo(v); later.push({...v,chTitle:c.title,chThumb:c.thumb,addedAt:Date.now()})}
+  ls.set('later',later);
 }
 
 function renderSettings(){
@@ -306,33 +361,93 @@ function renderSettings(){
 function open(id){$('#'+id).classList.remove('hide');document.body.style.overflow='hidden'}
 function close(id){$('#'+id).classList.add('hide');document.body.style.overflow=''}
 
-function play(id){
-  const v=cache.videos.find(x=>x.id===id); if(!v) return;
-  current=v; const c=channels.find(x=>x.id===v.ch)||{};
-  const origin=encodeURIComponent(location.origin);
-  $('#player').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&origin=${origin}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  $('#wTitle').textContent=v.title;
-  $('#wMeta').textContent=(c.title||'')+' · '+ago(v.published);
-  $('#wDesc').textContent=v.desc||'';
-  $('#wYt').href='https://www.youtube.com/watch?v='+encodeURIComponent(id);
-  seen[id]=1; ls.set('seen',seen); updSeenBtn();
-  open('watch'); $('#watch').scrollTop=0;
+/* ---- Lecteur : API IFrame YouTube (reprise + vitesse) ---- */
+function loadYT(){
+  if(ytReady) return ytReady;
+  ytReady=new Promise((res,rej)=>{
+    if(window.YT&&window.YT.Player) return res();
+    window.onYouTubeIframeAPIReady=()=>res();
+    const s=document.createElement('script'); s.src='https://www.youtube.com/iframe_api'; s.onerror=rej;
+    document.head.appendChild(s);
+    setTimeout(()=>rej(new Error('timeout')),8000);
+  });
+  ytReady.catch(()=>{ytReady=null});
+  return ytReady;
 }
+
+function saveProg(){
+  if(!yt||!current||typeof yt.getCurrentTime!=='function') return;
+  const t=yt.getCurrentTime(), d=yt.getDuration();
+  if(d>0&&t>0){prog[current.id]={t:Math.round(t),d:Math.round(d)};ls.set('prog',prog)}
+}
+
+function stopPlayer(){
+  saveProg(); clearInterval(ytTimer); ytTimer=null;
+  try{yt&&yt.destroy&&yt.destroy()}catch(e){}
+  yt=null; $('#player').innerHTML='';
+}
+
+function renderRates(){
+  $('#rates').innerHTML=RATES.map(r=>`<button class="rate${r===opt.rate?' on':''}" data-rate="${r}">${String(r).replace('.',',')}×</button>`).join('');
+}
+
+function fallbackIframe(id,start){
+  const origin=encodeURIComponent(location.origin);
+  $('#player').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&start=${start}&origin=${origin}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+
+async function play(id){
+  const v=findVideo(id); if(!v) return;
+  stopPlayer();
+  current=v; const c=chInfo(v);
+  const p=prog[id]; const start=p&&p.d&&p.t>5&&p.t<p.d-15?Math.max(0,p.t-3):0;
+  $('#wTitle').textContent=v.title;
+  $('#wMeta').textContent=(c.title||'')+' · '+ago(v.published)+(start?' · reprise à '+fmtT(start):'');
+  $('#wDesc').textContent=v.desc||'';
+  $('#wYt').href='https://www.youtube.com/watch?v='+encodeURIComponent(id)+(start?'&t='+start:'');
+  seen[id]=1; ls.set('seen',seen); updSeenBtn(); updLaterBtn(); renderRates();
+  open('watch'); $('#watch').scrollTop=0;
+  $('#player').innerHTML='<div id="ytp"></div>';
+  try{
+    await loadYT();
+    if(current!==v) return;
+    yt=new YT.Player('ytp',{
+      host:'https://www.youtube-nocookie.com', videoId:id, width:'100%', height:'100%',
+      playerVars:{autoplay:1,playsinline:1,rel:0,iv_load_policy:3,start,origin:location.origin},
+      events:{
+        onReady:e=>{try{e.target.setPlaybackRate(opt.rate);e.target.playVideo()}catch(x){}},
+        onStateChange:e=>{
+          if(e.data===YT.PlayerState.PAUSED) saveProg();
+          if(e.data===YT.PlayerState.ENDED){const d=Math.round(yt.getDuration()||0);prog[id]={t:d,d};ls.set('prog',prog)}
+        }
+      }
+    });
+    ytTimer=setInterval(saveProg,5000);
+  }catch(e){fallbackIframe(id,start)}
+}
+function fmtT(s){const m=Math.floor(s/60),x=s%60;return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m+':'+String(x).padStart(2,'0')}
 function updSeenBtn(){$('#bSeen').textContent=current&&seen[current.id]?'Marquer non vue':'Marquer vue'}
+function updLaterBtn(){$('#bLater').textContent=current&&isLater(current.id)?'Retirer de Plus tard':'Ajouter à Plus tard'}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-v],[data-f],[data-del],[data-open],[data-more]'); if(!t) return;
-  if(t.dataset.more) loadMore(t.dataset.more);
+  const t=e.target.closest('[data-later],[data-rate],[data-v],[data-f],[data-del],[data-open],[data-more]'); if(!t) return;
+  if(t.dataset.later){e.stopPropagation();toggleLater(t.dataset.later);
+    const on=isLater(t.dataset.later); t.classList.toggle('on',on); t.innerHTML=on?CHECK:CLOCK; renderChips(); if(filter==='later') render();}
+  else if(t.dataset.rate){opt.rate=+t.dataset.rate;ls.set('opt',opt);renderRates();try{yt&&yt.setPlaybackRate(opt.rate)}catch(x){}}
+  else if(t.dataset.more) loadMore(t.dataset.more);
   else if(t.dataset.v) play(t.dataset.v);
   else if(t.dataset.f){filter=t.dataset.f;renderChips();render();window.scrollTo(0,0)}
   else if(t.dataset.del){channels=channels.filter(c=>c.id!==t.dataset.del);ls.set('channels',channels);renderSettings();renderChips()}
   else if(t.dataset.open){renderSettings();open(t.dataset.open)}
 });
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.v')) play(e.target.dataset.v)});
 $('#bSet').onclick=()=>{renderSettings();open('settings')};
 $('#bClose').onclick=()=>{close('settings');renderChips();refresh(!cache.ts)};
 $('#bRef').onclick=()=>refresh(true);
-$('#bBack').onclick=()=>{$('#player').innerHTML='';close('watch');render()};
+$('#bBack').onclick=()=>{stopPlayer();close('watch');render()};
 $('#bSeen').onclick=()=>{if(!current)return;if(seen[current.id])delete seen[current.id];else seen[current.id]=1;ls.set('seen',seen);updSeenBtn()};
+$('#bLater').onclick=()=>{if(!current)return;toggleLater(current.id);updLaterBtn();renderChips()};
+window.addEventListener('pagehide',saveProg);
 $('#key').onchange=e=>{key=e.target.value.trim();ls.set('key',key)};
 $('#bAdd').onclick=addChannel;
 $('#add').onkeydown=e=>{if(e.key==='Enter')addChannel()};
@@ -345,8 +460,8 @@ $('#bImp').onclick=()=>{const m=$('#bakMsg');try{const arr=JSON.parse($('#bak').
   const ok=arr.filter(c=>c&&/^UC[\w-]{22}$/.test(c.id)).map(c=>({id:c.id,title:String(c.title||c.id),thumb:String(c.thumb||''),handle:String(c.handle||'')}));
   const ids=new Set(channels.map(c=>c.id));ok.forEach(c=>{if(!ids.has(c.id))channels.push(c)});
   channels.sort((a,b)=>a.title.localeCompare(b.title,'fr'));ls.set('channels',channels);cache.ts=0;renderSettings();m.textContent=ok.length+' chaîne(s) importée(s).'}catch(e){m.textContent='Texte invalide.'}};
-$('#bClrSeen').onclick=()=>{seen={};ls.set('seen',seen);$('#bakMsg').textContent='Historique « vus » effacé.'};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false)});
+$('#bClrSeen').onclick=()=>{seen={};prog={};ls.set('seen',seen);ls.set('prog',prog);$('#bakMsg').textContent='Historique « vus » effacé.'};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveProg();else refresh(false)});
 
 renderChips(); render(); refresh(false);
 if(!key) {renderSettings();open('settings')}
