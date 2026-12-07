@@ -47,6 +47,12 @@ main{max-width:1100px;margin:0 auto;padding:10px 12px;display:grid;gap:18px;grid
 .rate{min-width:52px;min-height:40px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600}
 .rate.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .sent{grid-column:1/-1;height:1px}
+.desc.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.more-d{color:var(--dim);font-size:14px;font-weight:600;padding:6px 0;min-height:36px}
+.next h3{font-size:16px;margin:22px 0 10px}
+.nx{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:6px 0;cursor:pointer}
+.nx .th{flex:none;width:min(44%,180px);border-radius:10px}
+.nx .vt{font-size:14px}.nx .vs{font-size:12px}
 .meta{display:flex;gap:10px;padding:10px 2px 0}
 .av{width:36px;height:36px;border-radius:50%;flex:none;background:var(--card);object-fit:cover}
 .vt{font-weight:600;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -131,7 +137,8 @@ textarea.in{min-height:90px;font-size:13px;font-family:ui-monospace,Menlo,monosp
     <div class="vs" id="wMeta"></div>
     <div class="rates" id="rates"></div>
     <div class="acts"><button class="btn sec" id="bLater"></button><button class="btn sec" id="bSeen"></button><a class="btn sec" id="wYt" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div>
-    <div class="desc" id="wDesc"></div>
+    <div class="desc clamp" id="wDesc"></div><button class="more-d" id="bDesc">Afficher plus</button>
+    <div class="next" id="next"></div>
   </div>
 </section>
 
@@ -405,7 +412,8 @@ async function play(id){
   $('#wMeta').textContent=(c.title||'')+' · '+ago(v.published)+(start?' · reprise à '+fmtT(start):'');
   $('#wDesc').textContent=v.desc||'';
   $('#wYt').href='https://www.youtube.com/watch?v='+encodeURIComponent(id)+(start?'&t='+start:'');
-  seen[id]=1; ls.set('seen',seen); updSeenBtn(); updLaterBtn(); renderRates();
+  $('#wDesc').classList.add('clamp'); $('#bDesc').textContent='Afficher plus'; $('#bDesc').classList.toggle('hide',!(v.desc||'').trim());
+  seen[id]=1; ls.set('seen',seen); updSeenBtn(); updLaterBtn(); renderRates(); renderNext(v);
   open('watch'); $('#watch').scrollTop=0;
   $('#player').innerHTML='<div id="ytp"></div>';
   try{
@@ -425,6 +433,30 @@ async function play(id){
     ytTimer=setInterval(saveProg,5000);
   }catch(e){fallbackIframe(id,start)}
 }
+const STOP=new Set('avec dans pour plus sans sous comme mais tout tous toute toutes cette votre notre leur leurs entre faire fait être avoir vous nous elle elles sont ceux cela what with your this that from have will about into their more than when what episode partie part video vidéo podcast live shorts the and les des une est'.split(' '));
+function words(t){return new Set((t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>3&&!STOP.has(w)))}
+function suggest(v,n=12){
+  const ids=new Set(channels.map(c=>c.id)), base=words(v.title+' '+(v.desc||'').slice(0,200));
+  const now=Date.now(), pub=new Date(v.published).getTime();
+  return cache.videos.filter(x=>x.id!==v.id&&ids.has(x.ch)).map(x=>{
+    const p=prog[x.id], done=p&&p.d&&p.t>=p.d-15;
+    let sc=0, common=0;
+    for(const w of words(x.title)) if(base.has(w)) common++;
+    sc+=common*4;
+    if(x.ch===v.ch){sc+=3; sc+=Math.max(0,2-Math.abs(new Date(x.published)-pub)/(30*864e5))}
+    if(p&&!done) sc+=4;
+    if(!seen[x.id]) sc+=2;
+    if(done) sc-=6;
+    sc+=Math.max(0,2-(now-new Date(x.published))/(14*864e5));
+    return [sc,x];
+  }).sort((a,b)=>b[0]-a[0]).slice(0,n).map(a=>a[1]);
+}
+function renderNext(v){
+  const s=suggest(v);
+  $('#next').innerHTML=s.length?'<h3>À suivre</h3>'+s.map(x=>{const c=chInfo(x),p=prog[x.id],pct=p&&p.d?Math.min(100,Math.round(p.t/p.d*100)):0;
+    return `<div class="nx${seen[x.id]?' seen':''}" data-v="${esc(x.id)}" role="button" tabindex="0"><div class="th"><img loading="lazy" src="${esc(x.thumb)}" alt="">${fmtDur(x)}${pct>1?`<span class="prog" style="width:${pct}%"></span>`:''}</div>
+    <div><div class="vt">${esc(x.title)}</div><div class="vs">${esc(c.title)} · ${ago(x.published)}</div></div></div>`}).join(''):'';
+}
 function fmtT(s){const m=Math.floor(s/60),x=s%60;return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m+':'+String(x).padStart(2,'0')}
 function updSeenBtn(){$('#bSeen').textContent=current&&seen[current.id]?'Marquer non vue':'Marquer vue'}
 function updLaterBtn(){$('#bLater').textContent=current&&isLater(current.id)?'Retirer de Plus tard':'Ajouter à Plus tard'}
@@ -440,7 +472,8 @@ document.addEventListener('click',e=>{
   else if(t.dataset.del){channels=channels.filter(c=>c.id!==t.dataset.del);ls.set('channels',channels);renderSettings();renderChips()}
   else if(t.dataset.open){renderSettings();open(t.dataset.open)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.v')) play(e.target.dataset.v)});
+$('#bDesc').onclick=()=>{const d=$('#wDesc');d.classList.toggle('clamp');$('#bDesc').textContent=d.classList.contains('clamp')?'Afficher plus':'Afficher moins'};
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.v,.nx')) play(e.target.dataset.v)});
 $('#bSet').onclick=()=>{renderSettings();open('settings')};
 $('#bClose').onclick=()=>{close('settings');renderChips();refresh(!cache.ts)};
 $('#bRef').onclick=()=>refresh(true);
